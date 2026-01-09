@@ -1,0 +1,1 @@
+# mcp-freetrial-upgrade-v2
