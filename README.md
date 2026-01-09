@@ -1,7 +1,83 @@
 # mcp-freetrial-upgrade-v2
 
+MCP Server for Cloud SQL Free Trial Upgrade and Customization
 
-Design Document: Cloud SQL Managed Upgrade MCP Tool
+## Quick Start
+
+### 1. Setup (SSH into GCP Instance)
+
+```bash
+# Install Python dependencies
+pip3 install -r requirements.txt
+
+# Make scripts executable
+chmod +x server.py test_client.py
+```
+
+### 2. Authentication
+
+The server uses Application Default Credentials (ADC). On GCP Compute Engine/Cloud Shell, auth is automatic. Otherwise:
+
+```bash
+gcloud auth application-default login
+```
+
+### 3. Run the Interactive Test Client
+
+```bash
+python3 test_client.py
+```
+
+The script will prompt you for:
+- **Project ID** (required)
+- **Instance ID** (required)
+- **Machine Tier** (optional, e.g., `db-custom-2-8192`)
+- **Availability Type** (optional: `ZONAL` or `REGIONAL`)
+- **Backup Configuration** (optional)
+- **Database Flags** (optional)
+
+### 4. Example Usage
+
+```
+Enter GCP Project ID: my-project-123
+Enter Cloud SQL Instance ID: my-free-trial-instance
+Machine tier (e.g., db-custom-2-8192): db-custom-2-8192
+Availability type (ZONAL/REGIONAL): REGIONAL
+Enable backups? (y/n): y
+Backup start time (HH:MM, default 02:00): 03:00
+Database flags (press Enter with empty name to skip):
+  Flag name:
+Proceed with upgrade? (y/n): y
+```
+
+## How It Works
+
+The tool follows a strict three-phase process:
+
+1. **Phase 1: Upgrade Trigger** - Initiates free trial → paid instance conversion
+2. **Phase 2: Wait** - Polls the operation (5-20 minutes) until upgrade completes
+3. **Phase 3: Customization** - Applies your configuration (tier, HA, backups, flags)
+
+## Idempotency
+
+If the instance is already upgraded, Phase 1 is skipped and customization is applied directly.
+
+## Error Handling
+
+- **Phase 1 Failure**: Returns specific error (e.g., "Not a free trial")
+- **Phase 2 Timeout**: Fails after 20 minutes with manual check instructions
+- **Phase 3 Failure**: Reports partial success (instance upgraded but not customized)
+
+## Requirements
+
+- Python 3.8+
+- GCP Project with Cloud SQL Admin API enabled
+- Permissions: `roles/cloudsql.admin` or equivalent
+- Running on GCP instance (Compute Engine, Cloud Shell) or with ADC configured
+
+---
+
+## Design Document: Cloud SQL Managed Upgrade MCP Tool
 1. Intent & Scope
 Goal: Provide a single, atomic "Tool" capability that encapsulates the complex, long-running workflow of converting a Cloud SQL Free Trial instance into a customized Paid Instance.
 
