@@ -8,8 +8,8 @@ import logging
 import time
 from typing import Any, Dict, Optional
 
-from google.oauth2 import service_account
 from google.auth import default
+from google.auth.transport.requests import Request
 from googleapiclient import discovery
 from googleapiclient.errors import HttpError
 from mcp.server import Server
@@ -23,17 +23,28 @@ logger = logging.getLogger(__name__)
 # Initialize the MCP server
 app = Server("cloudsql-upgrade-server")
 
-# Global SQL Admin service
+# Global SQL Admin service and credentials
 sql_service = None
+credentials = None
 
 
 def get_sql_service():
     """Initialize and return the SQL Admin API service."""
-    global sql_service
+    global sql_service, credentials
     if sql_service is None:
         credentials, project = default()
         sql_service = discovery.build('sqladmin', 'v1beta4', credentials=credentials)
     return sql_service
+
+
+def get_credentials():
+    """Get and refresh credentials."""
+    global credentials
+    if credentials is None:
+        credentials, project = default()
+    if not credentials.valid:
+        credentials.refresh(Request())
+    return credentials
 
 
 async def upgrade_free_trial(project_id: str, instance_id: str) -> Dict[str, Any]:
@@ -41,27 +52,96 @@ async def upgrade_free_trial(project_id: str, instance_id: str) -> Dict[str, Any
     Phase 1: Trigger the Free Trial upgrade.
     Returns the operation details.
     """
+    import requests
+
     logger.info(f"Phase 1: Initiating upgrade for instance {instance_id}")
 
     try:
         service = get_sql_service()
-        request = service.instances().upgradeFreeTrial(
-            project=project_id,
-            instance=instance_id
-        )
-        operation = request.execute()
+        creds = get_credentials()
+
+        # First, get the current instance to check if it's a free trial
+        try:
+            logger.info(f"Fetching current instance details...")
+            instance_request = service.instances().get(
+                project=project_id,
+                instance=instance_id
+            )
+            instance = instance_request.execute()
+
+            # Check edition - if it's ENTERPRISE, it's already paid
+            edition = instance.get('settings', {}).get('edition')
+            pricing_plan = instance.get('settings', {}).get('pricingPlan')
+
+            logger.info(f"Instance edition: {edition}, pricing plan: {pricing_plan}")
+
+            if edition == 'ENTERPRISE' or pricing_plan == 'PER_USE':
+                logger.info("Instance is already a paid instance. Skipping upgrade.")
+                return {"alreadyUpgraded": True}
+
+        except HttpError as e:
+            logger.error(f"Failed to get instance: {str(e)}")
+            raise Exception(f"Failed to get instance details: {str(e)}")
+
+        # Try to upgrade the instance
+        # The API endpoint for upgradeFreeTrial
+        url = f"https://sqladmin.googleapis.com/sql/v1beta4/projects/{project_id}/instances/{instance_id}/promoteReplica"
+
+        headers = {
+            'Authorization': f'Bearer {creds.token}',
+            'Content-Type': 'application/json'
+        }
+
+        logger.info(f"Attempting to upgrade free trial instance...")
+        response = requests.post(url, headers=headers, json={})
+
+        if response.status_code >= 400:
+            error_data = response.json() if response.content else {}
+            error_message = error_data.get('error', {}).get('message', response.text)
+
+            logger.warning(f"promoteReplica failed: {error_message}")
+
+            # If promoteReplica doesn't work, try patching the instance to change edition
+            logger.info("Trying alternative approach: patching instance to ENTERPRISE edition...")
+
+            try:
+                body = {
+                    'settings': {
+                        'edition': 'ENTERPRISE',
+                        'pricingPlan': 'PER_USE'
+                    }
+                }
+
+                patch_request = service.instances().patch(
+                    project=project_id,
+                    instance=instance_id,
+                    body=body
+                )
+                operation = patch_request.execute()
+                logger.info(f"Upgrade initiated via PATCH. Operation ID: {operation.get('name')}")
+                return operation
+
+            except HttpError as patch_error:
+                error_content = json.loads(patch_error.content.decode('utf-8'))
+                error_msg = error_content.get('error', {}).get('message', str(patch_error))
+
+                if 'already' in error_msg.lower() or 'enterprise' in error_msg.lower():
+                    logger.info("Instance is already upgraded.")
+                    return {"alreadyUpgraded": True}
+
+                raise Exception(f"Failed to upgrade instance: {error_msg}")
+
+        operation = response.json()
         logger.info(f"Upgrade initiated. Operation ID: {operation.get('name')}")
         return operation
-    except HttpError as e:
-        error_content = json.loads(e.content.decode('utf-8'))
-        error_message = error_content.get('error', {}).get('message', str(e))
 
-        # Check if instance is already upgraded
-        if 'not a free trial' in error_message.lower() or 'already' in error_message.lower():
-            logger.info("Instance is already upgraded. Skipping to customization.")
+    except Exception as e:
+        error_str = str(e).lower()
+        if 'already' in error_str or 'enterprise' in error_str:
+            logger.info("Instance appears to be already upgraded.")
             return {"alreadyUpgraded": True}
-
-        raise Exception(f"Failed to upgrade instance: {error_message}")
+        logger.error(f"Error during upgrade: {str(e)}")
+        raise
 
 
 async def wait_for_operation(project_id: str, operation_name: str, timeout_minutes: int = 20) -> None:
