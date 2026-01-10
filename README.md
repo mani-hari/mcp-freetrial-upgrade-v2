@@ -31,22 +31,35 @@ python3 test_client.py
 The script will prompt you for:
 - **Project ID** (required)
 - **Instance ID** (required)
-- **Machine Tier** (optional, e.g., `db-custom-2-8192`)
-- **Availability Type** (optional: `ZONAL` or `REGIONAL`)
-- **Backup Configuration** (optional)
-- **Database Flags** (optional)
+- **Machine Tier** (optional) - Shows common tier options to choose from
+- **Availability Type** (optional) - Choose between `ZONAL` or `REGIONAL`
 
 ### 4. Example Usage
 
 ```
 Enter GCP Project ID: my-project-123
 Enter Cloud SQL Instance ID: my-free-trial-instance
-Machine tier (e.g., db-custom-2-8192): db-custom-2-8192
-Availability type (ZONAL/REGIONAL): REGIONAL
-Enable backups? (y/n): y
-Backup start time (HH:MM, default 02:00): 03:00
-Database flags (press Enter with empty name to skip):
-  Flag name:
+
+--- Optional Configuration ---
+Press Enter to skip any optional parameter
+
+Common Machine Tiers:
+  - db-f1-micro      (Shared-core, 0.6GB RAM)
+  - db-g1-small      (Shared-core, 1.7GB RAM)
+  - db-n1-standard-1 (1 vCPU, 3.75GB RAM)
+  - db-n1-standard-2 (2 vCPU, 7.5GB RAM)
+  - db-n1-standard-4 (4 vCPU, 15GB RAM)
+  - db-custom-2-8192 (2 vCPU, 8GB RAM - Custom)
+  - db-custom-4-16384 (4 vCPU, 16GB RAM - Custom)
+
+Machine tier: db-custom-2-8192
+
+Availability Types:
+  - ZONAL    (Single zone, lower cost)
+  - REGIONAL (Multi-zone HA, higher availability)
+
+Availability type: REGIONAL
+
 Proceed with upgrade? (y/n): y
 ```
 
@@ -56,7 +69,7 @@ The tool follows a strict three-phase process:
 
 1. **Phase 1: Upgrade Trigger** - Initiates free trial → paid instance conversion
 2. **Phase 2: Wait** - Polls the operation (5-20 minutes) until upgrade completes
-3. **Phase 3: Customization** - Applies your configuration (tier, HA, backups, flags)
+3. **Phase 3: Customization** - Applies your configuration (machine tier, availability type)
 
 ## Idempotency
 

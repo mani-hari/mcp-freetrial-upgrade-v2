@@ -30,28 +30,22 @@ async def run_upgrade_tool():
     print("\n--- Optional Configuration ---")
     print("Press Enter to skip any optional parameter\n")
 
-    # Get optional parameters
-    tier = input("Machine tier (e.g., db-custom-2-8192): ").strip()
-    availability = input("Availability type (ZONAL/REGIONAL): ").strip().upper()
+    # Machine tier options
+    print("Common Machine Tiers:")
+    print("  - db-f1-micro      (Shared-core, 0.6GB RAM)")
+    print("  - db-g1-small      (Shared-core, 1.7GB RAM)")
+    print("  - db-n1-standard-1 (1 vCPU, 3.75GB RAM)")
+    print("  - db-n1-standard-2 (2 vCPU, 7.5GB RAM)")
+    print("  - db-n1-standard-4 (4 vCPU, 15GB RAM)")
+    print("  - db-custom-2-8192 (2 vCPU, 8GB RAM - Custom)")
+    print("  - db-custom-4-16384 (4 vCPU, 16GB RAM - Custom)")
+    tier = input("\nMachine tier: ").strip()
 
-    # Backup configuration
-    backup_enabled = input("Enable backups? (y/n): ").strip().lower()
-    backup_time = None
-    if backup_enabled == 'y':
-        backup_time = input("Backup start time (HH:MM, default 02:00): ").strip()
-        if not backup_time:
-            backup_time = "02:00"
-
-    # Database flags
-    database_flags = []
-    print("\nDatabase flags (press Enter with empty name to skip):")
-    while True:
-        flag_name = input("  Flag name: ").strip()
-        if not flag_name:
-            break
-        flag_value = input("  Flag value: ").strip()
-        if flag_value:
-            database_flags.append({"name": flag_name, "value": flag_value})
+    # Availability type options
+    print("\nAvailability Types:")
+    print("  - ZONAL    (Single zone, lower cost)")
+    print("  - REGIONAL (Multi-zone HA, higher availability)")
+    availability = input("\nAvailability type: ").strip().upper()
 
     # Build configuration
     target_config = {}
@@ -61,15 +55,6 @@ async def run_upgrade_tool():
 
     if availability in ["ZONAL", "REGIONAL"]:
         target_config["availability_type"] = availability
-
-    if backup_enabled == 'y':
-        target_config["backup_configuration"] = {
-            "enabled": True,
-            "start_time": backup_time
-        }
-
-    if database_flags:
-        target_config["database_flags"] = database_flags
 
     # Build arguments
     arguments = {
